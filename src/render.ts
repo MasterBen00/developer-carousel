@@ -2,6 +2,7 @@ import { formats, languages, templates } from './deck'
 import type { Format, Slide } from './deck'
 import { highlight } from './highlight'
 import type { Token } from './highlight'
+import { codeGutter } from './layout'
 
 const sans = 'system-ui, "Segoe UI", sans-serif'
 const mono = '"Cascadia Mono", "SFMono-Regular", Consolas, monospace'
@@ -92,7 +93,7 @@ function codeLines(context: CanvasRenderingContext2D, tokens: Token[], width: nu
   return lines
 }
 
-function measureSlide(context: CanvasRenderingContext2D, slide: Slide, tokens: Token[], width: number, scale: number) {
+function measureSlide(context: CanvasRenderingContext2D, slide: Slide, tokens: Token[], lineCount: number, width: number, scale: number) {
   const titleFont = `780 ${Math.round(126 * scale)}px ${sans}`
   const bodyFont = `430 ${Math.round(42 * scale)}px ${sans}`
   const codeFont = `500 ${Math.round(43 * scale)}px ${mono}`
@@ -108,8 +109,8 @@ function measureSlide(context: CanvasRenderingContext2D, slide: Slide, tokens: T
   context.font = bodyFont
   const body = textLines(context, slide.body.trim(), width)
   context.font = codeFont
-  const gutter = Math.max(108 * scale, 67 * scale + context.measureText(String(slide.code.split('\n').length)).width)
-  const code = codeLines(context, tokens, width - gutter - panelPadding)
+  const gutter = codeGutter(scale, context.measureText(String(lineCount)).width)
+  const code = codeLines(context, tokens, width - gutter.width - panelPadding)
   const titleHeight = title.length ? title.length * titleStep + titleGap : 0
   const bodyHeight = body.length ? body.length * bodyStep : 0
   const panelHeight = code.length ? code.length * codeStep + panelPadding * 2 : 0
@@ -151,10 +152,10 @@ function drawCode(context: CanvasRenderingContext2D, layout: SlideLayout, y: num
   context.stroke()
 
   const firstLine = y + layout.panelPadding
-  const codeStart = margin + layout.gutter
+  const codeStart = margin + layout.gutter.width
   context.fillStyle = palette.gutter
   context.globalAlpha = 0.48
-  context.fillRect(codeStart - 34, firstLine - 7, 1.5, layout.code.length * layout.codeStep + 9)
+  context.fillRect(codeStart - layout.gutter.divider, firstLine - 7, 1.5, layout.code.length * layout.codeStep + 9)
   context.globalAlpha = 1
   context.font = layout.codeFont
 
@@ -162,7 +163,7 @@ function drawCode(context: CanvasRenderingContext2D, layout: SlideLayout, y: num
     const row = firstLine + index * layout.codeStep
     context.textAlign = 'right'
     context.fillStyle = palette.gutter
-    if (line.number !== null) context.fillText(String(line.number), codeStart - 60, row)
+    if (line.number !== null) context.fillText(String(line.number), codeStart - layout.gutter.numberEnd, row)
     context.textAlign = 'left'
 
     let x = codeStart
@@ -200,10 +201,11 @@ export function renderSlide(
   const usableWidth = width - margin * 2
   const usableHeight = height - margin * 2 - 50
   let scale = 1
-  let layout = measureSlide(context, slide, tokens, usableWidth, scale)
+  const lineCount = codeText.split('\n').length
+  let layout = measureSlide(context, slide, tokens, lineCount, usableWidth, scale)
   while (layout.height > usableHeight && scale > 0.61) {
     scale = Number((scale - 0.06).toFixed(2))
-    layout = measureSlide(context, slide, tokens, usableWidth, scale)
+    layout = measureSlide(context, slide, tokens, lineCount, usableWidth, scale)
   }
 
   if (slide.template === 'signal') {

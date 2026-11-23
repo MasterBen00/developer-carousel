@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Download, FileText, Plus, Trash2 } from '@lucide/vue'
+import { formats, languages, limits, moveSlide, newSlide, restoreDeck, storageKey, templates } from './deck'
+import type { Deck } from './deck'
+import { exportDeck, exportSlide, saveFile } from './export'
+import SlideCanvas from './SlideCanvas.vue'
+
+function loadDeck() {
+  try {
+    return restoreDeck(localStorage.getItem(storageKey))
+  } catch {
+    return restoreDeck(null)
+  }
+}
+
+const deck = ref(loadDeck())
+const selected = ref(deck.value.slides[0].id)
+const selectedIndex = computed(() => Math.max(0, deck.value.slides.findIndex((slide) => slide.id === selected.value)))
+const active = computed(() => deck.value.slides[selectedIndex.value])
+const titleField = ref<HTMLInputElement>()
+const fits = ref(true)
+const busy = ref(false)
+const message = ref('')
+const storageMessage = ref('')
+
+watch(deck, (value) => {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(value))
+    storageMessage.value = ''
+  } catch {
+    storageMessage.value = 'Local storage is unavailable. Keep this tab open until you export your slides.'
+  }
+}, { deep: true })
+
+function selectIndex(index: number) {
+  const slide = deck.value.slides[index]
+  if (slide) selected.value = slide.id
+}
+
+async function addSlide() {
+  if (deck.value.slides.length >= limits.slides) return
+  const slide = newSlide(active.value.template)
+  deck.value.slides.splice(selectedIndex.value + 1, 0, slide)
+  selected.value = slide.id
+  await nextTick()
+  titleField.value?.focus()
+}
+
+function removeSlide() {
+  if (deck.value.slides.length <= 1) return
+  const index = selectedIndex.value
+  if (!window.confirm(`Delete slide ${index + 1}?`)) return
+  deck.value.slides.splice(index, 1)
+  selectIndex(Math.min(index, deck.value.slides.length - 1))
+}
+
+function reorder(id: string, direction: -1 | 1) {
+  deck.value.slides = moveSlide(deck.value.slides, id, direction)
+}
+
+async function download(kind: 'png' | 'pdf') {
+  if (busy.value) return
+  busy.value = true
+  message.value = ''
+  const index = selectedIndex.value
+  const snapshot: Deck = { format: deck.value.format, slides: deck.value.slides.map((slide) => ({ ...slide })) }
+
+  try {
+    if (kind === 'png') {
+      const blob = await exportSlide(snapshot, index)
+      saveFile(blob, `carousel-slide-${String(index + 1).padStart(2, '0')}.png`)
+      message.value = `PNG ready for slide ${index + 1}.`
+    } else {
+      saveFile(await exportDeck(snapshot), 'carousel.pdf')
+      message.value = `PDF ready with ${snapshot.slides.length} pages.`
+    }
+  } catch (error) {
+    message.value = error instanceof Error ? error.message : 'The export failed. Please try again.'
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <header class="toolbar">
+    <div class="brand">
+      <div class="brand-icon"><CodeXml aria-hidden="true" /></div>
+      <h1>Carousel Studio</h1>
+    </div>
+    <div class="presets" role="group" aria-label="Platform size presets">
+      <button type="button" :aria-pressed="deck.format === 'square'" @click="deck.format = 'square'">
+        <span class="linkedin-mark" aria-hidden="true">in</span> LinkedIn
+      </button>
+      <button type="button" :aria-pressed="deck.format === 'portrait'" @click="deck.format = 'portrait'">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.7" fill="currentColor"/></svg>
+        Instagram
+      </button>
+    </div>
+    <div class="downloads">
+      <button type="button" :disabled="busy || !fits" @click="download('png')"><Download aria-hidden="true" /> Download PNG</button>
+      <button type="button" class="primary" :disabled="busy" @click="download('pdf')"><FileText aria-hidden="true" /> Export PDF</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="slides-panel" aria-labelledby="slides-heading">
+      <div class="section-header">
+        <h2 id="slides-heading">Slides</h2>
+        <button type="button" class="tinted" :disabled="deck.slides.length >= limits.slides" @click="addSlide">
+          <Plus aria-hidden="true" /> Add<span class="visually-hidden"> slide</span>
+        </button>
+      </div>
+      <ol class="slide-list">
+        <li v-for="(slide, index) in deck.slides" :key="slide.id" :class="{ selected: index === selectedIndex }">
+          <button
+            class="slide-select"
+            type="button"
+            :aria-current="index === selectedIndex ? 'true' : undefined"
+            :aria-label="`Slide ${index + 1}: ${slide.title || 'Untitled slide'}`"
+            @click="selectIndex(index)"
+          >
+            <span class="slide-number" aria-hidden="true">{{ index + 1 }}</span>
+            <SlideCanvas class="thumbnail" :slide="slide" :format="deck.format" :index="index" :count="deck.slides.length" thumbnail />
+          </button>
+          <div class="reorder">
+            <button type="button" :aria-label="`Move slide ${index + 1} up`" :disabled="index === 0" @click="reorder(slide.id, -1)">
+              <ArrowUp aria-hidden="true" />
+            </button>
+            <button type="button" :aria-label="`Move slide ${index + 1} down`" :disabled="index === deck.slides.length - 1" @click="reorder(slide.id, 1)">
+              <ArrowDown aria-hidden="true" />
+            </button>
+          </div>
+        </li>
+      </ol>
+    </aside>
+
+    <section class="preview-panel" aria-labelledby="preview-heading">
+      <div class="section-header">
+        <h2 id="preview-heading">Preview</h2>
+        <label>
+          <span class="visually-hidden">Canvas size</span>
+          <select v-model="deck.format" class="format-select">
+            <option v-for="(format, key) in formats" :key="key" :value="key">{{ format.label }}</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="preview-surface">
+        <SlideCanvas class="preview-canvas" :slide="active" :format="deck.format" :index="selectedIndex" :count="deck.slides.length" @fit="fits = $event" />
+      </div>
+      <p v-if="!fits" class="overflow-warning" role="status">This slide has too much content. Shorten it or split it across slides to export.</p>
+
+      <nav class="preview-nav" aria-label="Preview navigation">
+        <button type="button" :disabled="selectedIndex === 0" @click="selectIndex(selectedIndex - 1)">
+          <ChevronLeft aria-hidden="true" /> Previous
+        </button>
+        <span aria-live="polite">{{ selectedIndex + 1 }} / {{ deck.slides.length }}</span>
+        <button type="button" class="tinted" :disabled="selectedIndex === deck.slides.length - 1" @click="selectIndex(selectedIndex + 1)">
+          Next <ChevronRight aria-hidden="true" />
+        </button>
+      </nav>
+      <p role="status" class="export-status">{{ busy ? 'Preparing your download…' : message }}</p>
+      <p v-if="storageMessage" role="status" class="overflow-warning">{{ storageMessage }}</p>
+    </section>
+
+    <section class="editor-panel" aria-labelledby="editor-heading">
+      <div class="section-header">
+        <h2 id="editor-heading">Edit slide</h2>
+        <button type="button" class="delete-slide" aria-label="Delete selected slide" :disabled="deck.slides.length <= 1" @click="removeSlide">
+          <Trash2 aria-hidden="true" />
+        </button>
+      </div>
+      <label class="field">Title
+        <input ref="titleField" v-model="active.title" :maxlength="limits.title" type="text" placeholder="Add a title" />
+      </label>
+      <label class="field">Slide text
+        <textarea v-model="active.body" :maxlength="limits.body" rows="3" placeholder="Write a tip or explanation"></textarea>
+      </label>
+      <label class="field">Code
+        <textarea v-model="active.code" :maxlength="limits.code" rows="5" class="code-input" spellcheck="false" autocapitalize="off" placeholder="Paste a snippet"></textarea>
+      </label>
+      <label class="field">Language
+        <select v-model="active.language">
+          <option v-for="(label, key) in languages" :key="key" :value="key">{{ label }}</option>
+        </select>
+      </label>
+      <fieldset class="template-fieldset">
+        <legend>Template</legend>
+        <div class="template-options">
+          <label v-for="(template, key) in templates" :key="key" class="template-option">
+            <input v-model="active.template" type="radio" name="template" :value="key" class="visually-hidden" />
+            <span class="template-card" :style="{ '--swatch-bg': template.background, '--swatch-accent': template.accent, '--swatch-text': template.title }" aria-hidden="true">
+              <span class="swatch-line"></span><span class="swatch-line"></span><span class="swatch-line"></span>
+              <Check v-if="active.template === key" class="template-check" />
+            </span>
+            {{ template.label }}
+          </label>
+        </div>
+      </fieldset>
+    </section>
+  </main>
+</template>

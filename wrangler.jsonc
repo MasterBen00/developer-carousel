@@ -2,5 +2,16 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "developer-carousel",
   "compatibility_date": "2026-11-23",
-  "assets": { "directory": "./dist" }
+  "assets": {
+    "directory": "./dist"
+  },
+  "build": {
+    "command": "npm run build"
+  },
+  "routes": [
+    {
+      "pattern": "carousel.baniamin.com",
+      "custom_domain": true
+    }
+  ]
 }

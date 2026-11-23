@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ThemeToggle from './ThemeToggle.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Download, FileText, Plus, Trash2 } from '@lucide/vue'
 import { formats, languages, limits, moveSlide, newSlide, restoreDeck, storageKey, templates } from './deck'
@@ -101,6 +102,7 @@ async function download(kind: 'png' | 'pdf') {
     <div class="downloads">
       <button type="button" :disabled="busy || !fits" @click="download('png')"><Download aria-hidden="true" /> Download PNG</button>
       <button type="button" class="primary" :disabled="busy" @click="download('pdf')"><FileText aria-hidden="true" /> Export PDF</button>
+      <ThemeToggle />
     </div>
   </header>
 

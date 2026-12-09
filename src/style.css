@@ -78,7 +78,7 @@ button:disabled { color: var(--muted); opacity: .61; }
   background: var(--action-hover);
   font: 750 .88rem/1 var(--font-ui);
 }
-.downloads { gap: .7rem; margin-inline-start: auto; }
+.downloads { flex-wrap: wrap; gap: .7rem; margin-inline-start: auto; }
 .toolbar button { min-height: 44px; padding-inline: clamp(.65rem, 1vw, 1rem); font-size: .88rem; }
 
 .workspace {
@@ -163,6 +163,8 @@ textarea { resize: vertical; line-height: 1.44; }
 .preview-nav span { min-width: 3rem; text-align: center; white-space: nowrap; }
 .export-status { min-height: 1.4rem; margin-top: .8rem; text-align: center; font-size: .92rem; color: var(--muted); }
 .overflow-warning { margin-top: .75rem; color: var(--danger); font-size: .93rem; font-weight: 600; }
+.deck-warning { margin: 0 0 .75rem; }
+.overflow-icon { display: block; margin-top: .2rem; color: var(--danger); }
 
 .editor-panel .section-header { margin-bottom: 1rem; }
 .delete-slide { border-color: transparent; min-width: 40px; padding-inline: .55rem; color: var(--muted); }

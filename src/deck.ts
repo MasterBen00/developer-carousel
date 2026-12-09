@@ -95,16 +95,18 @@ export function restoreDeck(serialized: string | null): Deck {
 
     for (const value of data.slides.slice(0, limits.slides)) {
       const original = asRecord(value)
-      if (typeof original?.id !== 'string') continue
-      const id = original.id && !ids.has(original.id) ? original.id : crypto.randomUUID()
+      if (!original || Array.isArray(value)) continue
+      const { id: savedId, language, template } = original
+      if (typeof savedId !== 'string' && ![original.title, original.body, original.code].some((text) => typeof text === 'string')) continue
+      const id = typeof savedId === 'string' && savedId && !ids.has(savedId) ? savedId : crypto.randomUUID()
       ids.add(id)
       slides.push({
         id,
         title: boundedText(original.title, limits.title),
         body: boundedText(original.body, limits.body),
         code: boundedText(original.code, limits.code),
-        language: Object.hasOwn(languages, original.language as string) ? original.language as Language : 'javascript',
-        template: Object.hasOwn(templates, original.template as string) ? original.template as Template : 'terminal',
+        language: typeof language === 'string' && Object.hasOwn(languages, language) ? language as Language : 'javascript',
+        template: typeof template === 'string' && Object.hasOwn(templates, template) ? template as Template : 'terminal',
       })
     }
 

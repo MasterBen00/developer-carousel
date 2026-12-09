@@ -1,7 +1,8 @@
 import { PDFDocument } from 'pdf-lib'
+import { zipSync } from 'fflate'
 import { formats } from './deck'
 import type { Deck } from './deck'
-import { renderSlide } from './render'
+import { overflowingSlides, renderSlide } from './render'
 
 function pngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
@@ -22,10 +23,34 @@ export async function exportSlide(deck: Deck, index: number) {
   return slideImage(document.createElement('canvas'), deck, index)
 }
 
+export function slideFilename(index: number) {
+  return `carousel-slide-${String(index + 1).padStart(2, '0')}.png`
+}
+
+function validateDeck(deck: Deck, canvas: HTMLCanvasElement) {
+  const overflow = overflowingSlides(canvas, deck.slides, deck.format)
+  if (overflow.length) {
+    const slides = `${overflow.length === 1 ? 'Slide' : 'Slides'} ${overflow.join(', ')}`
+    throw new Error(`${slides} exceed the available space. Shorten the content or split it across slides.`)
+  }
+}
+
+export async function exportPngZip(deck: Deck): Promise<Blob> {
+  const canvas = document.createElement('canvas')
+  validateDeck(deck, canvas)
+  const files: Record<string, Uint8Array> = {}
+  for (let index = 0; index < deck.slides.length; index++) {
+    const png = await slideImage(canvas, deck, index)
+    files[slideFilename(index)] = new Uint8Array(await png.arrayBuffer())
+  }
+  return new Blob([new Uint8Array(zipSync(files, { level: 0 }))], { type: 'application/zip' })
+}
+
 export async function exportDeck(deck: Deck): Promise<Blob> {
+  const canvas = document.createElement('canvas')
+  validateDeck(deck, canvas)
   const pdf = await PDFDocument.create()
   pdf.setTitle('Carousel Studio')
-  const canvas = document.createElement('canvas')
   const { width, height } = formats[deck.format]
 
   for (let index = 0; index < deck.slides.length; index++) {

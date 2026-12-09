@@ -123,6 +123,28 @@ function measureSlide(context: CanvasRenderingContext2D, slide: Slide, tokens: T
   }
 }
 
+function fitLayout(context: CanvasRenderingContext2D, slide: Slide, format: Format) {
+  const { width, height } = formats[format]
+  const usableWidth = width - margin * 2
+  const usableHeight = height - margin * 2 - 50
+  const codeText = slide.code.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').trimEnd()
+  const tokens = codeText ? highlight(codeText, slide.language) : []
+  const lineCount = codeText.split('\n').length
+  let scale = 1
+  let layout = measureSlide(context, slide, tokens, lineCount, usableWidth, scale)
+  while (layout.height > usableHeight && scale > 0.61) {
+    scale = Number((scale - 0.06).toFixed(2))
+    layout = measureSlide(context, slide, tokens, lineCount, usableWidth, scale)
+  }
+  return { layout, usableWidth, usableHeight, fits: layout.height <= usableHeight }
+}
+
+export function overflowingSlides(canvas: HTMLCanvasElement, slides: Slide[], format: Format) {
+  const context = canvas.getContext('2d', { alpha: false })
+  if (!context) throw new Error('Canvas is unavailable.')
+  return slides.flatMap((slide, index) => fitLayout(context, slide, format).fits ? [] : [index + 1])
+}
+
 function tokenColor(palette: Palette, kind: string) {
   switch (kind) {
     case 'keyword': case 'meta': case 'operator':
@@ -196,17 +218,7 @@ export function renderSlide(
   context.fillRect(0, 0, width, height)
   context.textBaseline = 'top'
 
-  const codeText = slide.code.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').trimEnd()
-  const tokens = codeText ? highlight(codeText, slide.language) : []
-  const usableWidth = width - margin * 2
-  const usableHeight = height - margin * 2 - 50
-  let scale = 1
-  const lineCount = codeText.split('\n').length
-  let layout = measureSlide(context, slide, tokens, lineCount, usableWidth, scale)
-  while (layout.height > usableHeight && scale > 0.61) {
-    scale = Number((scale - 0.06).toFixed(2))
-    layout = measureSlide(context, slide, tokens, lineCount, usableWidth, scale)
-  }
+  const { layout, usableWidth, usableHeight, fits } = fitLayout(context, slide, format)
 
   if (slide.template === 'signal') {
     context.fillStyle = template.accent
@@ -260,5 +272,5 @@ export function renderSlide(
     context.fillText(languages[slide.language].toUpperCase(), width - margin, height - 80)
   }
 
-  return { fits: layout.height <= usableHeight }
+  return { fits }
 }

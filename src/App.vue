@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import ThemeToggle from './ThemeToggle.vue'
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Download, FileText, Plus, Trash2 } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Download, FileText, Plus, Trash2, TriangleAlert } from '@lucide/vue'
 import { formats, languages, limits, moveSlide, newSlide, restoreDeck, storageKey, templates } from './deck'
 import type { Deck } from './deck'
-import { exportDeck, exportSlide, saveFile } from './export'
+import { exportDeck, exportPngZip, exportSlide, saveFile, slideFilename } from './export'
 import SlideCanvas from './SlideCanvas.vue'
 
 function loadDeck() {
@@ -20,7 +20,10 @@ const selected = ref(deck.value.slides[0].id)
 const selectedIndex = computed(() => Math.max(0, deck.value.slides.findIndex((slide) => slide.id === selected.value)))
 const active = computed(() => deck.value.slides[selectedIndex.value])
 const titleField = ref<HTMLInputElement>()
-const fits = ref(true)
+const slideFits = ref(new Map<string, boolean>())
+const overflow = computed(() => deck.value.slides.flatMap((slide, index) => slideFits.value.get(slide.id) === false ? [index + 1] : []))
+const exportable = computed(() => deck.value.slides.every((slide) => slideFits.value.get(slide.id) === true))
+const activeFits = computed(() => slideFits.value.get(active.value.id))
 const busy = ref(false)
 const message = ref('')
 const storageMessage = ref('')
@@ -52,6 +55,7 @@ function removeSlide() {
   if (deck.value.slides.length <= 1) return
   const index = selectedIndex.value
   if (!window.confirm(`Delete slide ${index + 1}?`)) return
+  slideFits.value.delete(active.value.id)
   deck.value.slides.splice(index, 1)
   selectIndex(Math.min(index, deck.value.slides.length - 1))
 }
@@ -60,7 +64,7 @@ function reorder(id: string, direction: -1 | 1) {
   deck.value.slides = moveSlide(deck.value.slides, id, direction)
 }
 
-async function download(kind: 'png' | 'pdf') {
+async function download(kind: 'png' | 'zip' | 'pdf') {
   if (busy.value) return
   busy.value = true
   message.value = ''
@@ -70,8 +74,11 @@ async function download(kind: 'png' | 'pdf') {
   try {
     if (kind === 'png') {
       const blob = await exportSlide(snapshot, index)
-      saveFile(blob, `carousel-slide-${String(index + 1).padStart(2, '0')}.png`)
+      saveFile(blob, slideFilename(index))
       message.value = `PNG ready for slide ${index + 1}.`
+    } else if (kind === 'zip') {
+      saveFile(await exportPngZip(snapshot), 'carousel-slides.zip')
+      message.value = `ZIP ready with ${snapshot.slides.length} PNG slides.`
     } else {
       saveFile(await exportDeck(snapshot), 'carousel.pdf')
       message.value = `PDF ready with ${snapshot.slides.length} pages.`
@@ -100,8 +107,9 @@ async function download(kind: 'png' | 'pdf') {
       </button>
     </div>
     <div class="downloads">
-      <button type="button" :disabled="busy || !fits" @click="download('png')"><Download aria-hidden="true" /> Download PNG</button>
-      <button type="button" class="primary" :disabled="busy" @click="download('pdf')"><FileText aria-hidden="true" /> Export PDF</button>
+      <button type="button" :disabled="busy || !activeFits" @click="download('png')"><Download aria-hidden="true" /> Download PNG</button>
+      <button type="button" :disabled="busy || !exportable" @click="download('pdf')"><FileText aria-hidden="true" /> Export PDF</button>
+      <button type="button" class="primary" :disabled="busy || !exportable" @click="download('zip')"><Download aria-hidden="true" /> Export all as PNG ZIP</button>
       <ThemeToggle />
     </div>
   </header>
@@ -114,17 +122,20 @@ async function download(kind: 'png' | 'pdf') {
           <Plus aria-hidden="true" /> Add<span class="visually-hidden"> slide</span>
         </button>
       </div>
+      <p v-if="overflow.length" class="overflow-warning deck-warning" role="status">
+        Overflow on {{ overflow.length === 1 ? 'slide' : 'slides' }} {{ overflow.join(', ') }}. Shorten or split the content to export the deck.
+      </p>
       <ol class="slide-list">
         <li v-for="(slide, index) in deck.slides" :key="slide.id" :class="{ selected: index === selectedIndex }">
           <button
             class="slide-select"
             type="button"
             :aria-current="index === selectedIndex ? 'true' : undefined"
-            :aria-label="`Slide ${index + 1}: ${slide.title || 'Untitled slide'}`"
+            :aria-label="`Slide ${index + 1}: ${slide.title || 'Untitled slide'}${slideFits.get(slide.id) === false ? ', content overflows' : ''}`"
             @click="selectIndex(index)"
           >
-            <span class="slide-number" aria-hidden="true">{{ index + 1 }}</span>
-            <SlideCanvas class="thumbnail" :slide="slide" :format="deck.format" :index="index" :count="deck.slides.length" thumbnail />
+            <span class="slide-number" aria-hidden="true">{{ index + 1 }}<TriangleAlert v-if="slideFits.get(slide.id) === false" class="overflow-icon" /></span>
+            <SlideCanvas class="thumbnail" :slide="slide" :format="deck.format" :index="index" :count="deck.slides.length" thumbnail @fit="slideFits.set(slide.id, $event)" />
           </button>
           <div class="reorder">
             <button type="button" :aria-label="`Move slide ${index + 1} up`" :disabled="index === 0" @click="reorder(slide.id, -1)">
@@ -150,9 +161,9 @@ async function download(kind: 'png' | 'pdf') {
       </div>
 
       <div class="preview-surface">
-        <SlideCanvas class="preview-canvas" :slide="active" :format="deck.format" :index="selectedIndex" :count="deck.slides.length" @fit="fits = $event" />
+        <SlideCanvas class="preview-canvas" :slide="active" :format="deck.format" :index="selectedIndex" :count="deck.slides.length" />
       </div>
-      <p v-if="!fits" class="overflow-warning" role="status">This slide has too much content. Shorten it or split it across slides to export.</p>
+      <p v-if="activeFits === false" class="overflow-warning">This slide has too much content. Shorten it or split it across slides to export.</p>
 
       <nav class="preview-nav" aria-label="Preview navigation">
         <button type="button" :disabled="selectedIndex === 0" @click="selectIndex(selectedIndex - 1)">

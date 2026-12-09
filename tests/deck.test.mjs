@@ -26,3 +26,22 @@ test('malformed storage never creates an empty or invalid editor', () => {
   const ids = restoreDeck(JSON.stringify(deck)).slides.map((slide) => slide.id)
   assert.equal(new Set(ids).size, ids.length)
 })
+
+test('recovers saved slide text when an older draft has incomplete metadata', () => {
+  const draft = {
+    format: 'portrait',
+    slides: [
+      { title: 'Still here', body: 'Keep this text.', code: '  setup()', language: ['python'], template: ['paper'] },
+      { id: 'second', title: 'Next', language: 'python', template: 'paper' },
+    ],
+  }
+  const { format, slides } = restoreDeck(JSON.stringify(draft))
+  assert.equal(format, 'portrait')
+  assert.equal(slides.length, 2)
+  assert.ok(slides[0].id)
+  assert.deepEqual(slides[0], {
+    id: slides[0].id, title: 'Still here', body: 'Keep this text.', code: '  setup()',
+    language: 'javascript', template: 'terminal',
+  })
+  assert.deepEqual(slides[1], { id: 'second', title: 'Next', body: '', code: '', language: 'python', template: 'paper' })
+})

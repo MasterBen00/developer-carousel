@@ -16,7 +16,7 @@ const canvas = ref<HTMLCanvasElement>()
 watchEffect(() => {
   if (!canvas.value) return
   const { fits } = renderSlide(canvas.value, props.slide, props.format, props.index, props.count, props.thumbnail ? 300 : 1080)
-  if (!props.thumbnail) emit('fit', fits)
+  emit('fit', fits)
 })
 </script>
 

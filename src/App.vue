@@ -2,7 +2,7 @@
 import ThemeToggle from './ThemeToggle.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Copy, Download, FileText, Plus, Trash2, TriangleAlert } from '@lucide/vue'
-import { formats, languages, limits, moveSlide, newSlide, restoreDeck, storageKey, templates } from './deck'
+import { deckBackup, formats, languages, limits, maxBackupBytes, moveSlide, newSlide, parseDeckBackup, restoreDeck, storageKey, templates } from './deck'
 import type { Deck, Slide } from './deck'
 import { exportDeck, exportPngZip, exportSlide, saveFile, slideFilename } from './export'
 import SlideCanvas from './SlideCanvas.vue'
@@ -20,6 +20,9 @@ const selected = ref(deck.value.slides[0].id)
 const selectedIndex = computed(() => Math.max(0, deck.value.slides.findIndex((slide) => slide.id === selected.value)))
 const active = computed(() => deck.value.slides[selectedIndex.value])
 const titleField = ref<HTMLInputElement>()
+const backupInput = ref<HTMLInputElement>()
+const backupMessage = ref('')
+const loadingBackup = ref(false)
 const slideFits = ref(new Map<string, boolean>())
 const overflow = computed(() => deck.value.slides.flatMap((slide, index) => slideFits.value.get(slide.id) === false ? [index + 1] : []))
 const exportable = computed(() => deck.value.slides.every((slide) => slideFits.value.get(slide.id) === true))
@@ -69,6 +72,34 @@ function removeSlide() {
 
 function reorder(id: string, direction: -1 | 1) {
   deck.value.slides = moveSlide(deck.value.slides, id, direction)
+}
+
+function saveBackup() {
+  saveFile(new Blob([deckBackup(deck.value)], { type: 'application/json' }), 'carousel-deck.json')
+  backupMessage.value = 'Deck backup downloaded.'
+}
+
+async function openBackup(event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || loadingBackup.value) return
+  backupMessage.value = ''
+  loadingBackup.value = true
+  try {
+    if (file.size > maxBackupBytes) throw new Error('Choose a deck backup under 1 MB.')
+    const imported = parseDeckBackup(await file.text())
+    if (!window.confirm(`Replace the current deck with ${imported.slides.length} slides from this backup?`)) return
+    slideFits.value.clear()
+    deck.value = imported
+    selectIndex(0)
+    backupMessage.value = 'Deck restored from backup.'
+  } catch (error) {
+    backupMessage.value = error instanceof SyntaxError ? 'This file is not a deck backup.' :
+      error instanceof Error ? error.message : 'Could not open the deck backup.'
+  } finally {
+    loadingBackup.value = false
+  }
 }
 
 async function download(kind: 'png' | 'zip' | 'pdf') {
@@ -154,6 +185,12 @@ async function download(kind: 'png' | 'zip' | 'pdf') {
           </div>
         </li>
       </ol>
+      <div id="deck-backup" class="deck-backup" aria-label="Deck backup" role="group">
+        <button type="button" @click="saveBackup">Save deck backup</button>
+        <button type="button" :disabled="loadingBackup" @click="backupInput?.click()">Open deck backup</button>
+        <input ref="backupInput" type="file" accept=".json,application/json" hidden @change="openBackup" />
+        <p v-if="backupMessage" role="status">{{ backupMessage }}</p>
+      </div>
     </aside>
 
     <section class="preview-panel" aria-labelledby="preview-heading">

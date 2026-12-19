@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formats, moveSlide, newDeck, restoreDeck } from '../src/deck.ts'
+import { deckBackup, formats, moveSlide, newDeck, parseDeckBackup, restoreDeck } from '../src/deck.ts'
+
+test('backup preserves the editable deck and rejects partial or duplicate slides', () => {
+  const deck = newDeck()
+  deck.format = 'portrait'
+  deck.slides[0].code = '  line 1\n    line 2'
+  assert.deepEqual(parseDeckBackup(deckBackup(deck)), deck)
+  assert.throws(() => parseDeckBackup('{"version":1,"deck":{"format":"square","slides":[{}]}}'), /invalid slide/)
+  deck.slides[1].id = deck.slides[0].id
+  assert.throws(() => parseDeckBackup(deckBackup(deck)), /invalid slide/)
+})
 
 test('reordering preserves slide identity and boundary moves are ignored', () => {
   const { slides } = newDeck()

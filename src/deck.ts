@@ -41,6 +41,37 @@ export type Deck = { format: Format; slides: Slide[] }
 
 export const limits = { slides: 24, title: 110, body: 580, code: 2800 }
 export const storageKey = 'carousel-studio:deck:v1'
+export const maxBackupBytes = 1024 * 1024
+
+export function deckBackup(deck: Deck): string {
+  return JSON.stringify({ version: 1, deck }, null, 2)
+}
+
+export function parseDeckBackup(serialized: string): Deck {
+  const backup = asRecord(JSON.parse(serialized))
+  const deck = asRecord(backup?.deck)
+  if (backup?.version !== 1 || !deck || typeof deck.format !== 'string' || !Object.hasOwn(formats, deck.format) ||
+      !Array.isArray(deck.slides) || !deck.slides.length || deck.slides.length > limits.slides) {
+    throw new Error('Choose a valid Carousel Studio deck backup.')
+  }
+  const ids = new Set<string>()
+  const slides = deck.slides.map((value: unknown): Slide => {
+    const draft = asRecord(value)
+    if (!draft) throw new Error('The backup contains an invalid slide.')
+    const { id, title, body, code, language, template } = draft
+    if (typeof id !== 'string' || !id || ids.has(id) ||
+        typeof title !== 'string' || title.length > limits.title ||
+        typeof body !== 'string' || body.length > limits.body ||
+        typeof code !== 'string' || code.length > limits.code ||
+        typeof language !== 'string' || !Object.hasOwn(languages, language) ||
+        typeof template !== 'string' || !Object.hasOwn(templates, template)) {
+      throw new Error('The backup contains an invalid slide.')
+    }
+    ids.add(id)
+    return { id, title, body, code, language: language as Language, template: template as Template }
+  })
+  return { format: deck.format as Format, slides }
+}
 
 export function newSlide(template: Template = 'terminal'): Slide {
   return {

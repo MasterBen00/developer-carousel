@@ -102,6 +102,8 @@ button:disabled { color: var(--muted); opacity: .61; }
 .section-header label { min-width: 0; }
 
 .slide-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.deck-backup { display: grid; gap: .45rem; margin-top: 1rem; }
+.deck-backup p { margin: 0; font-size: .85rem; }
 .slide-list li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

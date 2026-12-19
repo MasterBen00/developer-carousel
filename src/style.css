@@ -167,6 +167,7 @@ textarea { resize: vertical; line-height: 1.44; }
 .overflow-icon { display: block; margin-top: .2rem; color: var(--danger); }
 
 .editor-panel .section-header { margin-bottom: 1rem; }
+.slide-editor-actions { display: flex; gap: .25rem; }
 .delete-slide { border-color: transparent; min-width: 40px; padding-inline: .55rem; color: var(--muted); }
 .field { display: grid; gap: .46rem; margin-bottom: 1.1rem; font-size: .9rem; font-weight: 650; }
 .field input, .field select, .field textarea { min-height: 47px; font-weight: 450; }

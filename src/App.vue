@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import ThemeToggle from './ThemeToggle.vue'
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Download, FileText, Plus, Trash2, TriangleAlert } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Copy, Download, FileText, Plus, Trash2, TriangleAlert } from '@lucide/vue'
 import { formats, languages, limits, moveSlide, newSlide, restoreDeck, storageKey, templates } from './deck'
-import type { Deck } from './deck'
+import type { Deck, Slide } from './deck'
 import { exportDeck, exportPngZip, exportSlide, saveFile, slideFilename } from './export'
 import SlideCanvas from './SlideCanvas.vue'
 
@@ -42,13 +42,20 @@ function selectIndex(index: number) {
   if (slide) selected.value = slide.id
 }
 
-async function addSlide() {
+async function insertSlide(slide: Slide) {
   if (deck.value.slides.length >= limits.slides) return
-  const slide = newSlide(active.value.template)
   deck.value.slides.splice(selectedIndex.value + 1, 0, slide)
   selected.value = slide.id
   await nextTick()
   titleField.value?.focus()
+}
+
+function addSlide() {
+  return insertSlide(newSlide(active.value.template))
+}
+
+function duplicateSlide() {
+  return insertSlide({ ...active.value, id: crypto.randomUUID() })
 }
 
 function removeSlide() {
@@ -181,9 +188,14 @@ async function download(kind: 'png' | 'zip' | 'pdf') {
     <section class="editor-panel" aria-labelledby="editor-heading">
       <div class="section-header">
         <h2 id="editor-heading">Edit slide</h2>
-        <button type="button" class="delete-slide" aria-label="Delete selected slide" :disabled="deck.slides.length <= 1" @click="removeSlide">
-          <Trash2 aria-hidden="true" />
-        </button>
+        <div class="slide-editor-actions">
+          <button type="button" :disabled="deck.slides.length >= limits.slides" @click="duplicateSlide">
+            <Copy aria-hidden="true" /> Duplicate<span class="visually-hidden"> slide</span>
+          </button>
+          <button type="button" class="delete-slide" aria-label="Delete selected slide" :disabled="deck.slides.length <= 1" @click="removeSlide">
+            <Trash2 aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <label class="field">Title
         <input ref="titleField" v-model="active.title" :maxlength="limits.title" type="text" placeholder="Add a title" />

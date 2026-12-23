@@ -6,7 +6,7 @@ Turn a developer tip or code snippet into a carousel in your browser. The sample
 2. Select a slide. Edit the title, tip, or code, then pick a language and one of the three templates. Use **Add** to start a new slide, and the up and down controls to set the reading order.
 3. Select **Download PNG** for the current slide. For a LinkedIn document post, select **Export PDF**. It creates one page per slide in order. For an image carousel, download the slides you want and select them in order when uploading.
 
-The editor supports up to 24 slides. If text overflows, shorten the content or split it across slides before exporting. PDF pages contain the same raster artwork rendered for PNG and preview. Text in the PDF cannot be selected. Typography uses installed system fonts, so its appearance can vary by device. Your current deck autosaves to this browser and origin. Clearing site data removes the draft. Code, text, and exports stay in the browser.
+The editor supports up to 24 slides. If text overflows, shorten the content or select **Split into slides** under the preview. Code splits between lines, text splits at paragraphs, lines, or words, and the title stays on the first slide. **Undo split** restores the original slide until you reload the page. PDF pages contain the same raster artwork rendered for PNG and preview. Text in the PDF cannot be selected. Typography uses installed system fonts, so its appearance can vary by device. Your current deck autosaves to this browser and origin. Clearing site data removes the draft. Code, text, and exports stay in the browser.
 
 ## Run locally
 

@@ -139,6 +139,12 @@ function fitLayout(context: CanvasRenderingContext2D, slide: Slide, format: Form
   return { layout, usableWidth, usableHeight, fits: layout.height <= usableHeight }
 }
 
+export function fitChecker(format: Format) {
+  const context = document.createElement('canvas').getContext('2d', { alpha: false })
+  if (!context) throw new Error('Canvas is unavailable.')
+  return (slide: Slide) => fitLayout(context, slide, format).fits
+}
+
 export function overflowingSlides(canvas: HTMLCanvasElement, slides: Slide[], format: Format) {
   const context = canvas.getContext('2d', { alpha: false })
   if (!context) throw new Error('Canvas is unavailable.')

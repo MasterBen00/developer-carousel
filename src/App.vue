@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import ThemeToggle from './ThemeToggle.vue'
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Copy, Download, FileText, Plus, Trash2, TriangleAlert } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, CodeXml, Copy, Download, FileText, Plus, Scissors, Trash2, TriangleAlert } from '@lucide/vue'
 import { deckBackup, formats, languages, limits, maxBackupBytes, moveSlide, newSlide, parseDeckBackup, restoreDeck, storageKey, templates } from './deck'
 import type { Deck, Slide } from './deck'
 import { exportDeck, exportPngZip, exportSlide, saveFile, slideFilename } from './export'
+import { fitChecker } from './render'
 import SlideCanvas from './SlideCanvas.vue'
+import { canUndoSplit, splitChanged, splitSlide, undoSplit } from './split'
+import type { SplitUndo } from './split'
 
 function loadDeck() {
   try {
@@ -30,6 +33,11 @@ const activeFits = computed(() => slideFits.value.get(active.value.id))
 const busy = ref(false)
 const message = ref('')
 const storageMessage = ref('')
+const splitProblem = ref('')
+const splitUndo = ref<SplitUndo>()
+const splitButton = ref<HTMLButtonElement>()
+const undoButton = ref<HTMLButtonElement>()
+const undoAvailable = computed(() => splitUndo.value !== undefined && canUndoSplit(deck.value.slides, splitUndo.value))
 
 watch(deck, (value) => {
   try {
@@ -39,6 +47,8 @@ watch(deck, (value) => {
     storageMessage.value = 'Local storage is unavailable. Keep this tab open until you export your slides.'
   }
 }, { deep: true })
+
+watch([active, () => deck.value.format], () => { splitProblem.value = '' }, { deep: true })
 
 function selectIndex(index: number) {
   const slide = deck.value.slides[index]
@@ -70,6 +80,52 @@ function removeSlide() {
   selectIndex(Math.min(index, deck.value.slides.length - 1))
 }
 
+function splitProblemText(result: Exclude<ReturnType<typeof splitSlide>, { slides: Slide[] }>) {
+  switch (result.problem) {
+    case 'title': return 'The title is too long to fit on a slide by itself. Shorten it, then split again.'
+    case 'text': return 'Part of the slide text is too long to fit on one slide. Shorten it, then split again.'
+    case 'blank-code': return 'The code starts with too many blank lines to fit. Remove some, then split again.'
+    case 'code-line': return `Line ${result.line} of the code is too long to fit on one slide. Break it into shorter lines, then split again.`
+  }
+}
+
+async function splitActive() {
+  const original = { ...active.value }
+  const result = splitSlide(original, fitChecker(deck.value.format))
+  if ('problem' in result) {
+    splitProblem.value = splitProblemText(result)
+    return
+  }
+  const parts = result.slides
+  const total = deck.value.slides.length + parts.length - 1
+  if (parts.length === 1) {
+    splitProblem.value = 'This slide could not be split further. Shorten it slightly to fit.'
+    return
+  }
+  if (total > limits.slides) {
+    splitProblem.value = `Splitting would make ${parts.length} slides and bring the deck to ${total}. The limit is ${limits.slides}, so nothing changed.`
+    return
+  }
+  splitUndo.value = { original, parts: parts.map((part) => ({ ...part })) }
+  deck.value.slides.splice(selectedIndex.value, 1, ...parts)
+  await nextTick()
+  undoButton.value?.focus()
+}
+
+async function undoLastSplit() {
+  const undo = splitUndo.value
+  if (!undo || !undoAvailable.value) return
+  if (splitChanged(deck.value.slides, undo) &&
+      !window.confirm('You changed these slides after the split. Undo anyway and lose those changes?')) return
+  for (const part of undo.parts) slideFits.value.delete(part.id)
+  deck.value.slides = undoSplit(deck.value.slides, undo)
+  selected.value = undo.original.id
+  splitUndo.value = undefined
+  await nextTick()
+  await nextTick()
+  splitButton.value?.focus()
+}
+
 function reorder(id: string, direction: -1 | 1) {
   deck.value.slides = moveSlide(deck.value.slides, id, direction)
 }
@@ -92,6 +148,7 @@ async function openBackup(event: Event) {
     if (!window.confirm(`Replace the current deck with ${imported.slides.length} slides from this backup?`)) return
     slideFits.value.clear()
     deck.value = imported
+    splitUndo.value = undefined
     selectIndex(0)
     backupMessage.value = 'Deck restored from backup.'
   } catch (error) {
@@ -208,6 +265,15 @@ async function download(kind: 'png' | 'zip' | 'pdf') {
         <SlideCanvas class="preview-canvas" :slide="active" :format="deck.format" :index="selectedIndex" :count="deck.slides.length" />
       </div>
       <p v-if="activeFits === false" class="overflow-warning">This slide has too much content. Shorten it or split it across slides to export.</p>
+      <div v-if="activeFits === false" class="split-actions">
+        <button ref="splitButton" type="button" class="tinted" @click="splitActive"><Scissors aria-hidden="true" /> Split into slides</button>
+      </div>
+      <p role="status" class="split-problem overflow-warning">{{ splitProblem }}</p>
+      <div v-if="splitUndo && undoAvailable" class="split-actions">
+        <p role="status">Split into {{ splitUndo.parts.length }} slides.</p>
+        <button ref="undoButton" type="button" @click="undoLastSplit">Undo split</button>
+        <button type="button" class="split-dismiss" @click="splitUndo = undefined">Dismiss</button>
+      </div>
 
       <nav class="preview-nav" aria-label="Preview navigation">
         <button type="button" :disabled="selectedIndex === 0" @click="selectIndex(selectedIndex - 1)">

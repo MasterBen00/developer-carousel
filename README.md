@@ -28,3 +28,7 @@ npm run preview
 ## Deploy
 
 The [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) configuration serves `dist/` under the `developer-carousel` Worker name. From this directory, run `npx wrangler login` and then `npm run deploy`. Use `npx wrangler deploy --dry-run` after building to validate the asset manifest locally. For a connected repository, set the root directory to `developer-carousel`, the build command to `npm run build`, and the deploy command to `npx wrangler deploy`.
+
+## Licence
+
+The code is open source under the [MIT licence](LICENSE).
